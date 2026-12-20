@@ -15,18 +15,16 @@ create table if not exists public.posts (
 );
 create index if not exists posts_thread_idx on public.posts(thread_id);
 
--- 入力チェック：空白だけの入力と長すぎる入力を、データベース側でも拒否する
+-- 入力チェック：空白・改行・タブ・全角スペースだけの入力と、長すぎる入力をデータベース側でも拒否する
 alter table public.threads drop constraint if exists threads_len;
 alter table public.threads add constraint threads_len check (
-  char_length(btrim(title)) between 1 and 60 and
-  char_length(btrim(name))  between 1 and 20 and
-  char_length(btrim(body))  between 1 and 2000 and
-  char_length(body) <= 2000);
+  title ~ '[^[:space:]　]' and char_length(title) <= 60 and
+  name  ~ '[^[:space:]　]' and char_length(name)  <= 20 and
+  body  ~ '[^[:space:]　]' and char_length(body)  <= 2000);
 alter table public.posts drop constraint if exists posts_len;
 alter table public.posts add constraint posts_len check (
-  char_length(btrim(name)) between 1 and 20 and
-  char_length(btrim(body)) between 1 and 2000 and
-  char_length(body) <= 2000);
+  name ~ '[^[:space:]　]' and char_length(name) <= 20 and
+  body ~ '[^[:space:]　]' and char_length(body) <= 2000);
 
 alter table public.threads enable row level security;
 alter table public.posts enable row level security;
