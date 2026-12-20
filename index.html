@@ -46,6 +46,16 @@ label{display:block;font-size:.8rem;color:var(--mute);margin:10px 0 4px}
 .err{color:#b91c1c;font-size:.85rem;margin-top:8px;min-height:1em}
 .search{margin-bottom:14px}
 h2{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.2rem;margin:0 0 4px;overflow-wrap:anywhere}
+.guide summary{cursor:pointer;font-weight:700;list-style:none}
+.guide summary::-webkit-details-marker{display:none}
+.guide ol{margin:10px 0 0;padding-left:1.4em}
+.guide li{margin:4px 0}
+.fh{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.1rem;font-weight:600;margin:0}
+.hint{font-size:.82rem;color:var(--mute);margin:2px 0 4px}
+.ok{color:#2e7d32;font-size:.9rem;font-weight:700;margin-top:8px;min-height:1em}
+@media(prefers-color-scheme:dark){.ok{color:#8fd694}}
+.sec{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.05rem;margin:22px 0 8px;font-weight:600}
+.jump{display:inline-block;margin:10px 0 0;color:var(--accent);font-weight:700}
 .back{display:inline-block;margin-bottom:10px;color:var(--accent);text-decoration:none;font-size:.9rem}
 </style>
 </head>
@@ -174,12 +184,13 @@ h2{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-s
   function form(opts){
     var name=el('input',{type:'text',id:opts.p+'-name',maxlength:MAXN,placeholder:'名無しさん'});
     name.value=draft[opts.p+'-name']!==undefined?draft[opts.p+'-name']:savedName();
-    var title=opts.title?el('input',{type:'text',id:opts.p+'-title',maxlength:MAXT,placeholder:'スレッドのタイトル'}):null;
+    var title=opts.title?el('input',{type:'text',id:opts.p+'-title',maxlength:MAXT,placeholder:'例）おすすめのお店を教えてください'}):null;
     if(title)title.value=draft[opts.p+'-title']||'';
     var body=el('textarea',{id:opts.p+'-body',maxlength:MAXB,placeholder:opts.ph});
     body.value=draft[opts.p+'-body']||'';
     var cnt=el('span',{class:'count',text:body.value.length+' / '+MAXB});
     var err=el('div',{class:'err'});
+    var ok=el('div',{class:'ok'});
     var btn=el('button',{class:'btn',text:opts.label});
     name.addEventListener('input',function(){draft[opts.p+'-name']=name.value});
     if(title)title.addEventListener('input',function(){draft[opts.p+'-title']=title.value});
@@ -188,19 +199,23 @@ h2{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-s
       var b=body.value.trim(), t=title?title.value.trim():'';
       if(title&&!t){err.textContent='タイトルを入力してください';return}
       if(!b){err.textContent='本文を入力してください';return}
-      err.textContent='';btn.disabled=true;
+      err.textContent='';ok.textContent='';btn.disabled=true;
       var n=name.value.trim()||'名無しさん';
       saveName(name.value.trim());
       opts.submit(n,t,b).then(function(){
         draft[opts.p+'-body']='';draft[opts.p+'-title']='';
         body.value='';if(title)title.value='';cnt.textContent='0 / '+MAXB;
+        if(opts.okMsg){ok.textContent=opts.okMsg;setTimeout(function(){ok.textContent=''},4000)}
       }).catch(function(e){
         err.textContent='書き込めませんでした（'+(e&&e.code||'error')+'）';
       }).then(function(){btn.disabled=false});
     });
-    var kids=[el('label',{for:opts.p+'-name',text:'名前（省略可）'}),name];
-    if(title){kids.push(el('label',{for:opts.p+'-title',text:'タイトル'}),title)}
-    kids.push(el('label',{for:opts.p+'-body',text:'本文'}),body,el('div',{class:'row'},[cnt,btn]),err);
+    var kids=[];
+    if(opts.heading)kids.push(el('h3',{class:'fh',text:opts.heading}));
+    if(opts.hint)kids.push(el('p',{class:'hint',text:opts.hint}));
+    kids.push(el('label',{for:opts.p+'-name',text:'お名前（空欄なら「名無しさん」）'}),name);
+    if(title){kids.push(el('label',{for:opts.p+'-title',text:'スレッドのタイトル（60文字まで）'}),title)}
+    kids.push(el('label',{for:opts.p+'-body',text:opts.bodyLabel||'本文'}),body,el('div',{class:'row'},[cnt,btn]),err,ok);
     return el('div',{class:'card'},kids);
   }
 
@@ -210,13 +225,24 @@ h2{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-s
     if(q)info=info.filter(function(m){
       return m.t.title.toLowerCase().indexOf(q)>=0||m.t.body.toLowerCase().indexOf(q)>=0;
     });
+    var guide=el('details',{class:'card guide'},[
+      el('summary',{text:'📖 はじめての方へ：使い方'}),
+      el('ol',null,[
+        el('li',{text:'話したいことがあるとき → 下の「新しいスレッドを立てる」に、タイトルと本文を書いて「スレッドを立てる」を押します。'}),
+        el('li',{text:'誰かの話題に参加したいとき → 一覧からスレッドをクリックして開き、一番下の入力欄に書いて「返信する」を押します。'}),
+        el('li',{text:'お名前は空欄でも書き込めます。書いた内容は、あとから直したり消したりできないので、送る前によく確認してください。'})
+      ])
+    ]);
+    guide.open=true;
+    app.appendChild(guide);
     if(canWrite){
-      app.appendChild(form({p:'nt',title:true,ph:'最初の書き込み',label:'スレッドを立てる',submit:function(n,t,b){
+      app.appendChild(form({p:'nt',title:true,heading:'✏️ 新しいスレッドを立てる',hint:'話題ごとに「スレッド」を作ります。タイトルと、最初の書き込みを入れてください。',bodyLabel:'最初の書き込み（2000文字まで）',ph:'例）最近行ってよかったお店があれば教えてください！',label:'スレッドを立てる',submit:function(n,t,b){
         return db.collection('threads').add({title:t,name:n,body:b,at:Date.now()}).then(function(r){location.hash='t-'+r.id});
       }}));
     } else {
       app.appendChild(el('div',{class:'card note',text:'この掲示板は閲覧のみです。'}));
     }
+    app.appendChild(el('h3',{class:'sec',text:'💬 スレッド一覧（タイトルを押すと開きます）'}));
     var s=el('input',{type:'text',class:'search',id:'search',placeholder:'スレッドを検索'});
     s.value=searchQ;
     s.addEventListener('input',function(){
@@ -270,9 +296,14 @@ h2{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-s
       }
       card.appendChild(el('div',{class:'post'},[head,el('div',{class:'body',text:p.body})]));
     });
+    if(canWrite){
+      card.appendChild(el('a',{class:'jump',href:'#t-'+id,text:'↓ このスレッドに返信する',onclick:function(e){
+        e.preventDefault();var f=document.getElementById('rp-body');if(f){f.scrollIntoView({behavior:'smooth',block:'center'});f.focus()}
+      }}));
+    }
     app.appendChild(card);
     if(canWrite){
-      app.appendChild(form({p:'rp',ph:'返信を書く',label:'書き込む',submit:function(n,_t,b){
+      app.appendChild(form({p:'rp',heading:'💬 このスレッドに返信する',hint:'上の話題に続けて書き込めます。',bodyLabel:'返信の内容（2000文字まで）',ph:'ここに返信を書いてください',label:'返信する',okMsg:'✅ 返信しました！',submit:function(n,_t,b){
         return db.collection('posts').add({threadId:id,name:n,body:b,at:Date.now()});
       }}));
     }
