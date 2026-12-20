@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>みんなの掲示板</title>
+<meta name="description" content="スレッド形式の日本語掲示板。スレッドを立てたり返信を書き込んだりでき、投稿はみんなで共有される。スレッドは最新の書き込み順に並び、検索もできる。シンプルな掲示板、BBS、フォーラム風。">
+<style>
+:root{--bg:#fbeef0;--card:#fffafa;--ink:#4a3a3d;--mute:#8f7a7d;--line:#ead7c0;--accent:#8a6516;--accent-ink:#fff;--soft:#fbe3e8;--gold:#c9a24d;--pink:#f4c6d0}
+@media(prefers-color-scheme:dark){:root{--bg:#2a1c22;--card:#37262d;--ink:#f6e9e4;--mute:#bfa5a6;--line:#5a4437;--accent:#e6c372;--accent-ink:#2a1c22;--soft:#4a2f3a;--gold:#d9b560;--pink:#6b3a4b}}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 15% 0%,var(--pink) 0,transparent 45%),radial-gradient(circle at 100% 100%,var(--pink) 0,transparent 40%),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.7 "Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:20px 16px 80px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px;flex-wrap:wrap}
+h1{margin:0;font-size:1.6rem;letter-spacing:.12em;font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-weight:600}
+header{padding-bottom:12px;border-bottom:1px solid var(--gold);position:relative}
+header::after{content:"◆";position:absolute;left:50%;bottom:-.75em;transform:translateX(-50%);color:var(--gold);font-size:.7rem;background:var(--bg);padding:0 8px;line-height:1}
+.wrap{padding-top:28px}
+h1 a{color:inherit;text-decoration:none}
+.sub{color:var(--mute);font-size:.85rem}
+.card{background:var(--card);border:1px solid var(--gold);border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 4px 16px rgba(201,162,77,.18),inset 0 0 0 3px var(--card),inset 0 0 0 4px var(--line)}
+input,textarea,button{font:inherit;color:inherit}
+input[type=text],textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+textarea{min-height:100px;resize:vertical}
+input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:0}
+label{display:block;font-size:.8rem;color:var(--mute);margin:10px 0 4px}
+.btn{background:linear-gradient(135deg,#d4ad55,#9a7420);letter-spacing:.06em;color:#fff;border:0;border-radius:8px;padding:10px 20px;cursor:pointer;font-weight:700}
+.btn:disabled{opacity:.5;cursor:default}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:.85rem}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:12px;flex-wrap:wrap}
+.count{font-size:.78rem;color:var(--mute)}
+.tl{display:block;text-decoration:none;color:inherit;padding:12px 4px;border-bottom:1px solid var(--line)}
+.tl:last-child{border-bottom:0}
+.tl:hover .tt{color:var(--accent)}
+.tt{font-weight:700;overflow-wrap:anywhere}
+.meta{font-size:.78rem;color:var(--mute)}
+.badge{display:inline-block;background:var(--soft);color:var(--accent);border-radius:99px;padding:0 9px;font-size:.78rem;font-weight:700;margin-left:6px}
+.post{padding:14px 0;border-bottom:1px solid var(--line)}
+.post:last-child{border-bottom:0}
+.ph{font-size:.82rem;color:var(--mute);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.ph b{color:var(--ink)}
+.no{color:var(--accent);font-weight:700}
+.body{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.del{margin-left:auto;font-size:.75rem;padding:2px 8px}
+.empty,.note{color:var(--mute);text-align:center;padding:24px 0;font-size:.9rem}
+.err{color:#b91c1c;font-size:.85rem;margin-top:8px;min-height:1em}
+.search{margin-bottom:14px}
+h2{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-size:1.2rem;margin:0 0 4px;overflow-wrap:anywhere}
+.back{display:inline-block;margin-bottom:10px;color:var(--accent);text-decoration:none;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><a href="#">♡ みんなの掲示板</a>
+    </h1>
+    <span class="sub" id="status" title="データはこのブラウザ内に保存されます">読み込み中…</span>
+  </header>
+  <div id="app"></div>
+</div>
+
+<script>
+/* ローカル保存版: ブラウザの localStorage に保存します（この端末・このブラウザ内だけで共有されます） */
+(function(){
+  var KEY='bbs-local-data';
+  function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
+  function save(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}
+  var mem=load(), subs=[];
+  function snapOf(col,q){
+    var m=mem[col]||{}, docs=Object.keys(m).map(function(id){return {id:id,data:function(){return m[id]},exists:true,metadata:{fromCache:false}}});
+    if(q.f){docs.sort(function(a,b){var x=a.data()[q.f],y=b.data()[q.f];return q.d==='desc'?y-x:x-y})}
+    if(q.n)docs=docs.slice(0,q.n);
+    return {docs:docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}};
+  }
+  function notify(){subs.forEach(function(s){s.next(snapOf(s.col,s.q))})}
+  function query(col,q){
+    return {
+      orderBy:function(f,d){return query(col,{f:f,d:d,n:q.n})},
+      limit:function(n){return query(col,{f:q.f,d:q.d,n:n})},
+      onSnapshot:function(next){var s={col:col,q:q,next:next};subs.push(s);setTimeout(function(){next(snapOf(col,q))},0);return function(){subs=subs.filter(function(x){return x!==s})}},
+      add:function(data){
+        var id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+        mem=load();(mem[col]=mem[col]||{})[id]=data;save(mem);notify();
+        return Promise.resolve({id:id});
+      }
+    };
+  }
+  var db={
+    collection:function(c){return query(c,{})},
+    doc:function(p){var a=p.split('/');return {delete:function(){mem=load();if(mem[a[0]])delete mem[a[0]][a[1]];save(mem);notify();return Promise.resolve()}}}
+  };
+  window.addEventListener('storage',function(e){if(e.key===KEY){mem=load();notify()}});
+  window.claude={use:function(n){
+    if(n==='db')return Promise.resolve(db);
+    if(n==='user')return Promise.resolve({canEdit:function(){return Promise.resolve(true)},can:function(){return Promise.resolve(true)}});
+    return Promise.resolve(null);
+  }};
+})();
+</script>
+<script>
+(function(){
+  var MAXT=60, MAXN=20, MAXB=2000;
+  var app=document.getElementById('app'), statusEl=document.getElementById('status');
+  var db=null, canWrite=true, isAdmin=false;
+  var threads=[], posts=[], loaded={t:false,p:false};
+  var view=null; // 'list' or thread id
+  var searchQ='';
+  var draft={};
+
+  function el(tag,props,kids){
+    var e=document.createElement(tag);
+    if(props)for(var k in props){
+      if(k==='text')e.textContent=props[k];
+      else if(k==='class')e.className=props[k];
+      else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),props[k]);
+      else e.setAttribute(k,props[k]);
+    }
+    (kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==='string'?document.createTextNode(c):c)});
+    return e;
+  }
+  function fmt(ts){
+    var d=new Date(ts);
+    var w='日月火水木金土'[d.getDay()];
+    var p=function(n){return String(n).padStart(2,'0')};
+    return d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate())+'('+w+') '+p(d.getHours())+':'+p(d.getMinutes());
+  }
+  function savedName(){try{return localStorage.getItem('bbs-name')||''}catch(e){return ''}}
+  function saveName(n){try{localStorage.setItem('bbs-name',n)}catch(e){}}
+
+  // derived data
+  function postsOf(id){return posts.filter(function(p){return p.threadId===id}).sort(function(a,b){return a.at-b.at})}
+  function threadInfo(){
+    var map={};
+    threads.forEach(function(t){map[t.id]={t:t,n:1,last:t.at}});
+    posts.forEach(function(p){var m=map[p.threadId];if(m){m.n++;if(p.at>m.last)m.last=p.at}});
+    return Object.keys(map).map(function(k){return map[k]}).sort(function(a,b){return b.last-a.last});
+  }
+
+  function route(){
+    var h=location.hash.replace('#','');
+    view=h.indexOf('t-')===0?h.slice(2):'list';
+    render();
+  }
+  window.addEventListener('hashchange',route);
+
+  function render(){
+    if(!db){return}
+    app.textContent='';
+    if(view==='list')renderList();else renderThread(view);
+  }
+
+  function form(opts){
+    var name=el('input',{type:'text',id:opts.p+'-name',maxlength:MAXN,placeholder:'名無しさん'});
+    name.value=draft[opts.p+'-name']!==undefined?draft[opts.p+'-name']:savedName();
+    var title=opts.title?el('input',{type:'text',id:opts.p+'-title',maxlength:MAXT,placeholder:'スレッドのタイトル'}):null;
+    if(title)title.value=draft[opts.p+'-title']||'';
+    var body=el('textarea',{id:opts.p+'-body',maxlength:MAXB,placeholder:opts.ph});
+    body.value=draft[opts.p+'-body']||'';
+    var cnt=el('span',{class:'count',text:body.value.length+' / '+MAXB});
+    var err=el('div',{class:'err'});
+    var btn=el('button',{class:'btn',text:opts.label});
+    name.addEventListener('input',function(){draft[opts.p+'-name']=name.value});
+    if(title)title.addEventListener('input',function(){draft[opts.p+'-title']=title.value});
+    body.addEventListener('input',function(){draft[opts.p+'-body']=body.value;cnt.textContent=body.value.length+' / '+MAXB});
+    btn.addEventListener('click',function(){
+      var b=body.value.trim(), t=title?title.value.trim():'';
+      if(title&&!t){err.textContent='タイトルを入力してください';return}
+      if(!b){err.textContent='本文を入力してください';return}
+      err.textContent='';btn.disabled=true;
+      var n=name.value.trim()||'名無しさん';
+      saveName(name.value.trim());
+      opts.submit(n,t,b).then(function(){
+        draft[opts.p+'-body']='';draft[opts.p+'-title']='';
+        body.value='';if(title)title.value='';cnt.textContent='0 / '+MAXB;
+      }).catch(function(e){
+        err.textContent='書き込めませんでした（'+(e&&e.code||'error')+'）';
+      }).then(function(){btn.disabled=false});
+    });
+    var kids=[el('label',{for:opts.p+'-name',text:'名前（省略可）'}),name];
+    if(title){kids.push(el('label',{for:opts.p+'-title',text:'タイトル'}),title)}
+    kids.push(el('label',{for:opts.p+'-body',text:'本文'}),body,el('div',{class:'row'},[cnt,btn]),err);
+    return el('div',{class:'card'},kids);
+  }
+
+  function renderList(){
+    var info=threadInfo();
+    var q=searchQ.trim().toLowerCase();
+    if(q)info=info.filter(function(m){
+      return m.t.title.toLowerCase().indexOf(q)>=0||m.t.body.toLowerCase().indexOf(q)>=0;
+    });
+    if(canWrite){
+      app.appendChild(form({p:'nt',title:true,ph:'最初の書き込み',label:'スレッドを立てる',submit:function(n,t,b){
+        return db.collection('threads').add({title:t,name:n,body:b,at:Date.now()}).then(function(r){location.hash='t-'+r.id});
+      }}));
+    } else {
+      app.appendChild(el('div',{class:'card note',text:'この掲示板は閲覧のみです。'}));
+    }
+    var s=el('input',{type:'text',class:'search',id:'search',placeholder:'スレッドを検索'});
+    s.value=searchQ;
+    s.addEventListener('input',function(){
+      searchQ=s.value;
+      var pos=s.selectionStart;
+      renderListOnly();
+    });
+    app.appendChild(s);
+    var box=el('div',{class:'card',id:'tl'});
+    app.appendChild(box);
+    renderListOnly();
+  }
+  function renderListOnly(){
+    var box=document.getElementById('tl');if(!box)return;
+    box.textContent='';
+    var info=threadInfo(), q=searchQ.trim().toLowerCase();
+    if(q)info=info.filter(function(m){return m.t.title.toLowerCase().indexOf(q)>=0||m.t.body.toLowerCase().indexOf(q)>=0});
+    if(!info.length){
+      box.appendChild(el('div',{class:'empty',text:!loaded.t?'読み込み中…':(q?'見つかりませんでした':'まだスレッドがありません。最初のスレッドを立ててみましょう！')}));
+      return;
+    }
+    info.forEach(function(m){
+      box.appendChild(el('a',{class:'tl',href:'#t-'+m.t.id},[
+        el('div',{class:'tt'},[m.t.title,el('span',{class:'badge',text:String(m.n)})]),
+        el('div',{class:'meta',text:'最終更新 '+fmt(m.last)+' ／ 作成 '+m.t.name})
+      ]));
+    });
+  }
+
+  function renderThread(id){
+    var t=threads.filter(function(x){return x.id===id})[0];
+    app.appendChild(el('a',{class:'back',href:'#',text:'← スレッド一覧'}));
+    if(!t){
+      app.appendChild(el('div',{class:'card empty',text:loaded.t?'このスレッドは見つかりません（削除されたかもしれません）':'読み込み中…'}));
+      return;
+    }
+    var card=el('div',{class:'card'});
+    card.appendChild(el('h2',{text:t.title}));
+    var list=[{no:1,name:t.name,body:t.body,at:t.at,isT:true,id:t.id}];
+    postsOf(id).forEach(function(p,i){list.push({no:i+2,name:p.name,body:p.body,at:p.at,id:p.id})});
+    list.forEach(function(p){
+      var head=el('div',{class:'ph'},[el('span',{class:'no',text:String(p.no)}),el('b',{text:p.name}),el('span',{text:fmt(p.at)})]);
+      if(isAdmin){
+        head.appendChild(el('button',{class:'ghost del',text:'削除',onclick:function(){
+          var ref=p.isT?db.doc('threads/'+p.id):db.doc('posts/'+p.id);
+          if(p.isT){
+            var rs=postsOf(id).map(function(x){return db.doc('posts/'+x.id).delete()});
+            Promise.all(rs).then(function(){return ref.delete()}).then(function(){location.hash=''});
+          } else ref.delete();
+        }}));
+      }
+      card.appendChild(el('div',{class:'post'},[head,el('div',{class:'body',text:p.body})]));
+    });
+    app.appendChild(card);
+    if(canWrite){
+      app.appendChild(form({p:'rp',ph:'返信を書く',label:'書き込む',submit:function(n,_t,b){
+        return db.collection('posts').add({threadId:id,name:n,body:b,at:Date.now()});
+      }}));
+    }
+  }
+
+  // Live updates: patch without rebuilding a form being typed in
+  var timer=null;
+  function refresh(){
+    if(!db)return;
+    var a=document.activeElement;
+    var typing=a&&(a.tagName==='TEXTAREA'||a.tagName==='INPUT')&&a.id!=='search';
+    if(view==='list'&&document.getElementById('tl')){renderListOnly();return}
+    if(typing&&view!=='list'){
+      // keep the form; rebuild only the thread card
+      var cards=app.querySelectorAll('.card');
+      if(cards.length>=2){
+        var tmp=document.createElement('div');
+        var keep=app;app=tmp;renderThread(view);app=keep;
+        var nc=tmp.querySelector('.card');
+        if(nc&&cards[0])cards[0].replaceWith(nc);
+        return;
+      }
+    }
+    render();
+  }
+
+  function mapDocs(snap){
+    return snap.docs.map(function(d){var x=Object.assign({},d.data());x.id=d.id;return x});
+  }
+
+  async function start(){
+    var user=null;
+    try{user=await claude.use('user')}catch(e){}
+    try{db=await claude.use('db')}catch(e){db=null}
+    if(!db){statusEl.textContent='データベースに接続できません（サインインが必要かもしれません）';return}
+    try{
+      if(user){
+        isAdmin=await user.canEdit();
+        var w=await user.can('data.write');
+        if(w===false)canWrite=false;
+      }
+    }catch(e){}
+    var slow=setTimeout(function(){statusEl.textContent='接続に時間がかかっています…'},10000);
+    var done=function(){clearTimeout(slow);statusEl.textContent=''};
+    db.collection('threads').orderBy('at','desc').limit(500).onSnapshot(function(s){
+      threads=mapDocs(s);loaded.t=true;
+      if(!s.metadata.fromCache)done();
+      view===null?route():refresh();
+    },function(e){statusEl.textContent='読み込みエラー（'+e.code+'）'});
+    db.collection('posts').orderBy('at','desc').limit(1000).onSnapshot(function(s){
+      posts=mapDocs(s);loaded.p=true;
+      view===null?route():refresh();
+    },function(e){statusEl.textContent='読み込みエラー（'+e.code+'）'});
+    route();
+  }
+  start();
+})();
+</script>
+</body>
+</html>
