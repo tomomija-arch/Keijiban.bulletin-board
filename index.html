@@ -54,45 +54,67 @@ h2{font-family:"Shippori Mincho","Hiragino Mincho ProN","Yu Mincho",serif;font-s
   <header>
     <h1><a href="#">♡ みんなの掲示板</a>
     </h1>
-    <span class="sub" id="status" title="データはこのブラウザ内に保存されます">読み込み中…</span>
+    <span class="sub" id="status" title="書き込みはみんなで共有されます">読み込み中…</span>
   </header>
   <div id="app"></div>
 </div>
 
 <script>
-/* ローカル保存版: ブラウザの localStorage に保存します（この端末・このブラウザ内だけで共有されます） */
+/* Supabase 版: 書き込みは Supabase のデータベースに保存され、みんなで共有されます。 */
 (function(){
-  var KEY='bbs-local-data';
-  function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return {}}}
-  function save(d){try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}}
-  var mem=load(), subs=[];
-  function snapOf(col,q){
-    var m=mem[col]||{}, docs=Object.keys(m).map(function(id){return {id:id,data:function(){return m[id]},exists:true,metadata:{fromCache:false}}});
-    if(q.f){docs.sort(function(a,b){var x=a.data()[q.f],y=b.data()[q.f];return q.d==='desc'?y-x:x-y})}
-    if(q.n)docs=docs.slice(0,q.n);
-    return {docs:docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}};
+  var URL='https://fzedvkwdgtgtnpwsyied.supabase.co/rest/v1';
+  var KEY='sb_publishable_JBCzSBa3IOmMNVsQwX-Wcg_9hXpcoGm';
+  var H={apikey:KEY,'Content-Type':'application/json'};
+  var subs=[], timer=null;
+  function conv(col,r){
+    var o={at:Date.parse(r.created_at),name:r.name,body:r.body};
+    if(col==='threads')o.title=r.title;else o.threadId=r.thread_id;
+    return o;
   }
-  function notify(){subs.forEach(function(s){s.next(snapOf(s.col,s.q))})}
+  function fetchCol(col,q){
+    var order=q.d==='desc'?'.desc':'.asc';
+    var u=URL+'/'+col+'?select=*&order=created_at'+order+'&limit='+(q.n||500);
+    return fetch(u,{headers:H}).then(function(r){
+      if(!r.ok)return Promise.reject({code:'http_'+r.status});
+      return r.json();
+    }).then(function(rows){
+      var docs=rows.map(function(r){var d=conv(col,r);return {id:r.id,data:function(){return d},exists:true,metadata:{fromCache:false}}});
+      return {docs:docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false}};
+    },function(e){return Promise.reject(e&&e.code?e:{code:'network'})});
+  }
+  function poll(s){
+    return fetchCol(s.col,s.q).then(function(sn){
+      var sig=sn.docs.map(function(d){return d.id}).join(',');
+      if(sig!==s.sig||!s.sent){s.sig=sig;s.sent=true;s.next(sn)}
+    },function(e){if(!s.sent&&s.err)s.err(e)});
+  }
+  function pollAll(){subs.forEach(poll)}
   function query(col,q){
     return {
-      orderBy:function(f,d){return query(col,{f:f,d:d,n:q.n})},
-      limit:function(n){return query(col,{f:q.f,d:q.d,n:n})},
-      onSnapshot:function(next){var s={col:col,q:q,next:next};subs.push(s);setTimeout(function(){next(snapOf(col,q))},0);return function(){subs=subs.filter(function(x){return x!==s})}},
+      orderBy:function(f,d){return query(col,{d:d,n:q.n})},
+      limit:function(n){return query(col,{d:q.d,n:n})},
+      onSnapshot:function(next,err){
+        var s={col:col,q:q,next:next,err:err};subs.push(s);poll(s);
+        if(!timer)timer=setInterval(function(){if(!document.hidden)pollAll()},5000);
+        return function(){subs=subs.filter(function(x){return x!==s})};
+      },
       add:function(data){
-        var id=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-        mem=load();(mem[col]=mem[col]||{})[id]=data;save(mem);notify();
-        return Promise.resolve({id:id});
+        var row=col==='threads'
+          ?{title:data.title,name:data.name,body:data.body}
+          :{thread_id:data.threadId,name:data.name,body:data.body};
+        return fetch(URL+'/'+col,{method:'POST',headers:Object.assign({Prefer:'return=representation'},H),body:JSON.stringify(row)})
+          .then(function(r){
+            if(!r.ok)return Promise.reject({code:'http_'+r.status});
+            return r.json();
+          }).then(function(rows){pollAll();return {id:rows[0].id}});
       }
     };
   }
-  var db={
-    collection:function(c){return query(c,{})},
-    doc:function(p){var a=p.split('/');return {delete:function(){mem=load();if(mem[a[0]])delete mem[a[0]][a[1]];save(mem);notify();return Promise.resolve()}}}
-  };
-  window.addEventListener('storage',function(e){if(e.key===KEY){mem=load();notify()}});
+  var db={collection:function(c){return query(c,{})}};
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)pollAll()});
   window.claude={use:function(n){
     if(n==='db')return Promise.resolve(db);
-    if(n==='user')return Promise.resolve({canEdit:function(){return Promise.resolve(true)},can:function(){return Promise.resolve(true)}});
+    if(n==='user')return Promise.resolve({canEdit:function(){return Promise.resolve(false)},can:function(){return Promise.resolve(true)}});
     return Promise.resolve(null);
   }};
 })();
